@@ -162,6 +162,7 @@ body{background:#fff;color:#222;overflow-x:hidden;padding-top:80px;}
             <option>Demande de devis — Prestation</option>
             <option>Inscription à une formation</option>
             <option>Renseignements formation</option>
+            <option>Télépilote — Manuel et entraînement</option>
             <option>Partenariat / Sous-traitance</option>
             <option>Presse / Communication</option>
             <option>Autre demande</option>
@@ -265,5 +266,9 @@ function sendContact(){
 }
 </script>
 
+<script>
+// Lien depuis le mini-test : le sujet est choisi d'avance
+if(new URLSearchParams(location.search).get('sujet')==='telepilote'){const s=document.getElementById('c-sujet');for(const o of s.options)if(o.text.startsWith('Télépilote'))s.value=o.value}
+</script>
 </body>
 </html>
