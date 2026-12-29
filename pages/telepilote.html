@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Télépilote, le manuel — APH Drone</title>
+<link rel="icon" href="/assets/favicon.ico" sizes="any">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{--nuit:#0B1F3A;--bleu:#1F5FAF;--fond:#F5F7FA;--trait:#dde3ec;--gris:#56687f}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--fond);color:var(--nuit);font:16px/1.5 Inter,system-ui,sans-serif}
+button,input{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:2px solid var(--bleu);outline-offset:2px}
+.barre{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--trait);display:flex;align-items:center;gap:10px;padding:8px max(12px,env(safe-area-inset-left))}
+.barre b{font-size:17px;margin-right:auto}.barre a,.barre button{min-height:44px;display:inline-flex;align-items:center;padding:0 14px;border-radius:10px;border:1px solid var(--trait);background:#fff;text-decoration:none;color:var(--nuit);font-weight:500;font-size:15px;white-space:nowrap}
+#zone{overflow:auto;padding:16px 12px 100px;display:block;text-align:center}
+#page{background:#fff;box-shadow:0 2px 18px rgba(11,31,58,.12);display:inline-block;vertical-align:top;max-width:none}
+#info{color:var(--gris);padding:60px 20px;margin:0}
+.pied{position:fixed;left:0;right:0;bottom:0;z-index:5;background:#fff;border-top:1px solid var(--trait);display:flex;justify-content:center;align-items:center;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+.pied button{min-width:48px;height:48px;border:1px solid var(--trait);border-radius:10px;background:#fff;font-weight:600}.pied .p{background:var(--bleu);border-color:var(--bleu);color:#fff;min-width:64px}.pied button:disabled{opacity:.35}
+.pied label{display:flex;align-items:center;gap:6px;font-size:15px;color:var(--gris);white-space:nowrap}.pied input{width:62px;height:48px;text-align:center;border:1px solid var(--trait);border-radius:10px;font-size:16px;background:#fff}
+#som{border:0;padding:0;margin:0;width:min(440px,100vw);height:100dvh;max-height:none;max-width:none;background:#fff;color:inherit}#som::backdrop{background:rgba(11,31,58,.45)}
+#som header{position:sticky;top:0;background:#fff;border-bottom:1px solid var(--trait);display:flex;justify-content:space-between;align-items:center;padding:12px 16px}#som header button{min-height:44px;border:1px solid var(--trait);background:#fff;border-radius:10px;padding:0 14px}
+#som h2{margin:0;font-size:19px}#cher{width:calc(100% - 32px);margin:12px 16px 4px;height:46px;border:1px solid var(--trait);border-radius:10px;padding:0 14px;font-size:16px}
+#liste{list-style:none;margin:0;padding:4px 8px 40px}#liste button{display:flex;gap:12px;justify-content:space-between;width:100%;text-align:left;border:0;background:none;padding:10px 8px;border-radius:8px;min-height:44px}#liste button:hover{background:var(--fond)}#liste .n0{font-weight:700;margin-top:10px}#liste .n2{padding-left:26px;color:var(--gris);font-size:15px}#liste span:last-child{color:var(--gris);font-variant-numeric:tabular-nums}
+@media(max-width:560px){.barre b{font-size:16px}.barre a,.barre button{padding:0 11px;font-size:14px}.barre{gap:6px}.pied .z{display:none}}
+</style>
+</head>
+<body>
+<div class="barre"><b>Télépilote</b><button id="b-som">Sommaire</button><a href="/pages/telepilote-entrainement.html">Entraînement</a><button id="b-fin">Quitter</button></div>
+<main id="zone"><p id="info" role="status">Ouverture du manuel…</p><canvas id="page" hidden role="img"></canvas></main>
+<nav class="pied" aria-label="Pages"><button id="moins" class="z" aria-label="Réduire">−</button><button id="prec" class="p" aria-label="Page précédente">‹</button><label><input id="num" inputmode="numeric" aria-label="Numéro de page"><span id="tot"></span></label><button id="suiv" class="p" aria-label="Page suivante">›</button><button id="plus" class="z" aria-label="Agrandir">+</button></nav>
+<dialog id="som" aria-labelledby="som-t"><header><h2 id="som-t">Sommaire</h2><button id="som-x">Fermer</button></header><input id="cher" type="search" placeholder="Chercher un titre" aria-label="Chercher un titre"><ul id="liste"></ul></dialog>
+<script type="module">
+import { garde, contenu, image, freins, quitter } from "/assets/js/telepilote.js";
+const $ = i => document.getElementById(i), can = $('page'), ctx = can.getContext('2d');
+let total = 0, n = 1, zoom = 1, qui, som = [], tour = 0;
+const nid = k => 'p' + String(k).padStart(3, '0');
+const charger = async k => { const i = new Image(); i.src = await image(nid(k)); await i.decode(); return i; };
+
+/* La page et le nom du client sont dessinés ensemble : le nom ne se retire pas. */
+function filigrane(w, h){
+  const t = qui.nom + '  ·  ' + qui.email;
+  ctx.save(); ctx.translate(w / 2, h / 2); ctx.rotate(-Math.PI / 6);
+  ctx.font = `600 ${Math.round(w / 38)}px Inter, sans-serif`; ctx.fillStyle = 'rgba(31,95,175,.13)'; ctx.textAlign = 'center';
+  const lt = ctx.measureText(t).width + w / 9;
+  for(let y = -h, r = 0; y < h; y += h / 6, r++) for(let x = -2 * lt + (r % 2) * lt / 2; x < 2 * lt; x += lt) ctx.fillText(t, x, y);
+  ctx.restore();
+  ctx.font = `500 ${Math.round(w / 72)}px Inter, sans-serif`; ctx.fillStyle = '#56687f'; ctx.textAlign = 'center';
+  ctx.fillText('Exemplaire personnel de ' + t, w / 2, h - w / 90);
+}
+function taille(){ const l = Math.min($('zone').clientWidth - 24, 900) * zoom; can.style.width = l + 'px'; can.style.height = 'auto'; }
+async function aller(k){
+  k = Math.max(1, Math.min(total, k || 1)); const t = ++tour; n = k;
+  $('num').value = k; $('prec').disabled = k === 1; $('suiv').disabled = k === total;
+  try{
+    const i = await charger(k); if(t !== tour) return;
+    can.width = i.naturalWidth; can.height = i.naturalHeight; ctx.drawImage(i, 0, 0); filigrane(can.width, can.height);
+    const titre = som.filter(s => s.p <= k).pop(); can.setAttribute('aria-label', `Page ${k} du manuel${titre ? ', ' + titre.t : ''}`);
+    can.hidden = false; $('info').hidden = true; taille(); $('zone').scrollTo(0, 0); scrollTo(0, 0);
+    try{ localStorage.setItem('aph-tp-page', k); }catch{}
+    for(const s of [k + 1, k - 1]) if(s >= 1 && s <= total) image(nid(s)).catch(() => {});
+  }catch(e){ if(t === tour){ can.hidden = true; $('info').hidden = false; $('info').textContent = "Cette page n'a pas pu s'afficher. Vérifiez votre connexion, puis réessayez."; } }
+}
+function liste(f = ''){
+  const s = v => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), q = s(f.trim());
+  $('liste').replaceChildren(...som.filter(x => q ? s(x.t).includes(q) : x.n < 2).map(x => { const li = document.createElement('li'), b = document.createElement('button'), a = document.createElement('span'), c = document.createElement('span'); b.className = 'n' + x.n; a.textContent = x.t; c.textContent = x.p; b.append(a, c); b.onclick = () => { $('som').close(); aller(x.p); }; li.append(b); return li; }));
+  if(!$('liste').children.length) $('liste').textContent = 'Aucun titre trouvé.';
+}
+$('b-som').onclick = () => { $('cher').value = ''; liste(); $('som').showModal(); $('som-x').focus(); };
+$('som-x').onclick = () => $('som').close(); $('som').onclick = e => { if(e.target === $('som')) $('som').close(); };
+$('cher').oninput = e => liste(e.target.value); $('b-fin').onclick = quitter;
+$('prec').onclick = () => aller(n - 1); $('suiv').onclick = () => aller(n + 1);
+$('num').onchange = e => { aller(parseInt(e.target.value, 10)); e.target.blur(); }; $('num').onfocus = e => e.target.select();
+$('plus').onclick = () => { zoom = Math.min(2.5, zoom + .25); taille(); }; $('moins').onclick = () => { zoom = Math.max(.5, zoom - .25); taille(); };
+addEventListener('resize', () => { if(!can.hidden) taille(); });
+addEventListener('keydown', e => { if($('som').open || e.target.matches('input') || !total) return; if(e.key === 'ArrowRight') aller(n + 1); if(e.key === 'ArrowLeft') aller(n - 1); });
+let x0 = null; $('zone').addEventListener('touchstart', e => { x0 = e.touches.length === 1 && zoom === 1 && (visualViewport?.scale || 1) < 1.05 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
+$('zone').addEventListener('touchend', e => { if(!x0) return; const dx = e.changedTouches[0].clientX - x0[0], dy = e.changedTouches[0].clientY - x0[1]; x0 = null; if(Math.abs(dx) > 70 && Math.abs(dy) < 50) aller(n + (dx < 0 ? 1 : -1)); }, { passive: true });
+garde(async u => {
+  qui = u; freins($('zone')); await document.fonts.ready;
+  let m; try{ m = await contenu('sommaire'); }catch(e){ if(e.message === 'absent'){ $('info').textContent = "Le manuel n'est pas encore disponible ici."; return; } throw e; }
+  total = m.pages; som = JSON.parse(m.titres); $('tot').textContent = 'sur ' + total;
+  let k = 1; try{ k = +localStorage.getItem('aph-tp-page') || 1; }catch{} await aller(k);
+});
+</script>
+</body>
+</html>

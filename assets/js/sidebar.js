@@ -38,7 +38,8 @@
     {
       key: 'catalogue', label: 'Catalogue', collapsible: true,
       links: [
-        { label: 'Prestations & tarifs', href: '/gestion/catalogue.html' }
+        { label: 'Prestations & tarifs', href: '/gestion/catalogue.html' },
+        { label: 'Télépilote : accès et contenu', href: '/office/telepilote.html' }
       ]
     },
     {

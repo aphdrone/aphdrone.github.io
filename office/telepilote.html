@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Télépilote : accès et contenu — Administration APH Drone</title>
+<link rel="icon" href="/assets/favicon.ico" sizes="any">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{--nuit:#0B1F3A;--bleu:#1F5FAF;--fond:#F5F7FA;--trait:#dde3ec;--gris:#56687f}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--fond);color:var(--nuit);font:16px/1.5 Inter,system-ui,sans-serif}
+.w{max-width:860px;margin:auto;padding:22px 16px 70px}h1{font-size:27px;margin:14px 0 4px;letter-spacing:-.01em}h2{font-size:20px;margin:0 0 6px}p{margin:0 0 14px}.g{color:var(--gris)}
+.bloc{background:#fff;border:1px solid var(--trait);border-radius:14px;padding:20px;margin-top:18px}
+label{display:block;font-weight:600;font-size:15px;margin-bottom:12px}label input,label select{display:block;width:100%;height:48px;margin-top:5px;padding:0 13px;border:1px solid #b9c5d4;border-radius:10px;font:inherit;font-size:16px;background:#fff;color:inherit;font-weight:400}label input[type=file]{padding:10px 13px}
+button,.btn{min-height:46px;padding:0 18px;border-radius:10px;border:1px solid var(--bleu);background:var(--bleu);color:#fff;font:inherit;font-weight:600;cursor:pointer}button.s{background:#fff;color:var(--bleu)}button.r{background:#fff;color:#b3261e;border-color:#e3b5b1}button:disabled{opacity:.45;cursor:default}
+.li{border-top:1px solid var(--trait);padding:14px 0;display:flex;flex-wrap:wrap;gap:12px;align-items:center}.li>div{flex:1 1 230px;min-width:0;overflow-wrap:anywhere}.li b{display:block}.li small{color:var(--gris);font-size:14px;display:block}.li button{min-height:44px;padding:0 14px;font-size:15px}
+.on{color:#146c3a!important;font-weight:600}.off{color:#b3261e!important;font-weight:600}
+progress{width:100%;height:14px;accent-color:var(--bleu)}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--fond);border-radius:10px;padding:14px;font:inherit;font-size:15px;margin:0 0 12px}.ko{color:#b3261e}a{color:var(--bleu)}
+</style>
+</head>
+<body>
+<div class="w">
+<a href="/office/">← Administration</a>
+<h1>Télépilote : accès et contenu</h1>
+<p class="g" id="etat" role="status">Vérification de votre compte…</p>
+<div id="app" hidden>
+<section class="bloc"><h2>Contenu en ligne</h2><p id="c-etat">Lecture…</p>
+<label>Fichier de contenu<input type="file" id="fic"></label>
+<button id="env" disabled>Mettre en ligne</button>
+<div id="av" hidden style="margin-top:14px"><progress id="pr" max="100" value="0"></progress></div><p id="c-msg" role="status" style="margin:12px 0 0"></p></section>
+<section class="bloc"><h2>Ouvrir un accès</h2><p class="g">Le compte du client est créé s'il n'existe pas encore.</p>
+<label>Nom et prénom<input id="nom" autocomplete="off"></label><label>Adresse mail<input id="mail" type="email" autocomplete="off" inputmode="email"></label>
+<label>Durée<select id="duree"><option value="0">Sans limite</option><option value="3">3 mois</option><option value="6">6 mois</option><option value="12">12 mois</option></select></label>
+<button id="creer">Ouvrir l'accès</button><p id="a-msg" role="status" style="margin:12px 0 0"></p>
+<div id="fiche" hidden style="margin-top:14px"><p><b>Message à envoyer au client</b></p><pre id="msg"></pre><button class="s" id="cop">Copier le message</button></div></section>
+<section class="bloc"><h2>Mes clients Télépilote</h2><div id="ls"></div></section>
+</div></div>
+<script type="module">
+import { auth, db, firebaseConfig, ADMIN_EMAIL, brancherTest } from "/assets/js/telepilote.js";
+import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { collection, getDocs, getDoc, addDoc, setDoc, updateDoc, deleteDoc, doc, query, where, Bytes, Timestamp, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+const $ = i => document.getElementById(i), date = t => t ? t.toDate().toLocaleDateString('fr-FR') : '';
+const refuse = e => e.code === 'permission-denied' ? "Firebase a refusé : les règles de sécurité Télépilote ne sont pas encore en place." : 'Erreur : ' + e.message;
+
+onAuthStateChanged(auth, u => {
+  const ok = (u?.email || '').toLowerCase() === ADMIN_EMAIL; $('app').hidden = !ok;
+  if(ok){ $('etat').textContent = 'Connecté : ' + u.email; etat(); clients(); }
+  else $('etat').innerHTML = `Page réservée à l'administrateur. <a href="/pages/connexion.html?next=/office/telepilote.html">Se connecter</a>`;
+});
+
+/* ── Contenu ── */
+async function etat(){
+  try{ const s = await getDoc(doc(db, 'telepilote_contenu', 'sommaire')), d = s.data();
+    $('c-etat').textContent = d ? `En ligne : ${d.pages} pages, ${d.questions} questions, version ${d.version}, envoyée le ${date(d.envoye)}.` : "Aucun contenu en ligne pour l'instant.";
+  }catch(e){ $('c-etat').textContent = refuse(e); }
+}
+$('fic').onchange = () => { $('env').disabled = !$('fic').files.length; $('c-msg').textContent = ''; };
+$('env').onclick = async () => {
+  const f = $('fic').files[0]; if(!f) return; $('env').disabled = $('fic').disabled = true; $('av').hidden = false; $('c-msg').className = ''; $('c-msg').textContent = 'Envoi en cours. Laissez cette page ouverte.';
+  const veille = await navigator.wakeLock?.request('screen').catch(() => null);
+  try{
+    const tete = new Uint8Array(await f.slice(0, 12).arrayBuffer());
+    if(new TextDecoder().decode(tete.slice(0, 8)) !== 'APHTELE1') throw new Error("ce n'est pas le bon fichier. Choisissez « telepilote-contenu ».");
+    const lg = new DataView(tete.buffer).getUint32(8), h = JSON.parse(await f.slice(12, 12 + lg).text()), base = 12 + lg;
+    if(f.size !== base + h.taille) throw new Error('le fichier est incomplet. Téléchargez-le à nouveau.');
+    /* reprise : on ne renvoie pas ce qui est déjà parti pour cette version */
+    const cle = 'aph-tp-envoi-' + h.version; let faits; try{ faits = new Set(JSON.parse(localStorage.getItem(cle)) || []); }catch{ faits = new Set(); }
+    const file = h.docs.filter(d => !faits.has(d.i)), nb = h.docs.length; let ko = null;
+    const ouvrier = async () => { while(file.length && !ko){ const d = file.shift(); try{
+      const b = f.slice(base + d.o, base + d.o + d.l), v = d.k === 't' ? { t: await b.text() } : { b: Bytes.fromUint8Array(new Uint8Array(await b.arrayBuffer())) };
+      await setDoc(doc(db, 'telepilote_contenu', d.i), { ...v, v: h.version }); faits.add(d.i); try{ localStorage.setItem(cle, JSON.stringify([...faits])); }catch{}
+      $('pr').value = 100 * faits.size / nb; $('c-msg').textContent = `Envoi en cours : ${faits.size} sur ${nb}. Laissez cette page ouverte.`;
+    }catch(e){ ko = e; } } };
+    await Promise.all([1, 2, 3, 4].map(ouvrier)); if(ko) throw ko;
+    await setDoc(doc(db, 'telepilote_contenu', 'sommaire'), { ...h.sommaire, version: h.version, envoye: serverTimestamp() });
+    try{ localStorage.removeItem(cle); }catch{}
+    $('c-msg').textContent = 'Terminé. Le manuel et les questions sont en ligne pour vos clients.'; etat();
+  }catch(e){ $('c-msg').className = 'ko'; $('c-msg').textContent = refuse(e) + (e.code && e.code !== 'permission-denied' ? " Touchez à nouveau « Mettre en ligne » : l'envoi reprendra où il s'est arrêté." : ''); }
+  veille?.release?.(); $('env').disabled = $('fic').disabled = false;
+};
+
+/* ── Accès ── */
+const motDePasse = () => { const c = 'abcdefghjkmnpqrstuvwxyzACDEFGHJKLMNPQRTUVWXY34679', a = crypto.getRandomValues(new Uint32Array(12)); return [...a].map(x => c[x % c.length]).join(''); };
+async function compte(email, mdp){
+  const a = initializeApp(firebaseConfig, 'tp-' + Date.now()), au = getAuth(a); brancherTest(au);
+  try{ await createUserWithEmailAndPassword(au, email, mdp); return true; }
+  catch(e){ if(e.code === 'auth/email-already-in-use') return false; throw e; }
+  finally{ await signOut(au).catch(() => {}); await deleteApp(a).catch(() => {}); }
+}
+$('creer').onclick = async () => {
+  const nom = $('nom').value.trim(), email = $('mail').value.trim().toLowerCase(), m = +$('duree').value; $('fiche').hidden = true; $('a-msg').className = 'ko';
+  if(!nom || !/^\S+@\S+\.\S+$/.test(email)){ $('a-msg').textContent = 'Indiquez le nom et une adresse mail valide.'; return; }
+  $('creer').disabled = true; $('a-msg').textContent = '';
+  try{
+    let fin = null; if(m){ const d = new Date(); d.setMonth(d.getMonth() + m); fin = Timestamp.fromDate(d); }
+    /* l'accès est écrit en premier : si les règles manquent, aucun compte n'est créé */
+    await setDoc(doc(db, 'telepilote_acces', email), { nom, email, actif: true, fin, cree: serverTimestamp() });
+    const mdp = motDePasse(), nouveau = await compte(email, mdp);
+    const deja = async c => !(await getDocs(query(collection(db, c), where('email', '==', email)))).empty;
+    if(!await deja('clients') && !await deja('stagiaires')) await addDoc(collection(db, 'clients'), { name: nom, email, createdAt: Date.now() });
+    $('msg').textContent = `Bonjour ${nom},\n\nVotre espace Télépilote est ouvert : le manuel et l'entraînement à l'examen théorique.\n\nPour y accéder : https://aphdrone.fr/pages/connexion.html\nChoisissez « Client », puis :\nAdresse mail : ${email}\n${nouveau ? 'Mot de passe : ' + mdp + '\n\nVous pourrez le changer dans « Mon compte ».' : 'Mot de passe : celui de votre compte APH Drone.'}${fin ? `\n\nVotre accès est ouvert jusqu'au ${date(fin)}.` : ''}\n\nBonne préparation,\nAPH Drone`;
+    $('fiche').hidden = false; $('a-msg').className = ''; $('a-msg').textContent = 'Accès ouvert.'; $('nom').value = $('mail').value = ''; clients();
+  }catch(e){ $('a-msg').textContent = refuse(e); }
+  $('creer').disabled = false;
+};
+$('cop').onclick = async () => { try{ await navigator.clipboard.writeText($('msg').textContent); $('cop').textContent = 'Copié'; }catch{ $('cop').textContent = 'Sélectionnez le texte pour le copier'; } setTimeout(() => $('cop').textContent = 'Copier le message', 2500); };
+async function clients(){
+  const l = $('ls');
+  try{
+    const s = await getDocs(collection(db, 'telepilote_acces')); l.replaceChildren(); if(s.empty){ l.textContent = "Aucun client pour l'instant."; return; }
+    for(const d of s.docs.sort((a, b) => (b.data().cree?.toMillis() || 0) - (a.data().cree?.toMillis() || 0))){
+      const v = d.data(), fini = v.fin && v.fin.toMillis() < Date.now(), e = document.createElement('div'), t = document.createElement('div'), b = document.createElement('b'), m = document.createElement('small'), st = document.createElement('small'); e.className = 'li';
+      b.textContent = v.nom; m.textContent = d.id; st.className = v.actif && !fini ? 'on' : 'off'; st.textContent = !v.actif ? 'Accès coupé' : fini ? 'Terminé le ' + date(v.fin) : v.fin ? "Ouvert jusqu'au " + date(v.fin) : 'Ouvert, sans limite'; t.append(b, m, st);
+      const bt = (x, c, f) => { const k = document.createElement('button'); k.className = c; k.textContent = x; k.onclick = async () => { k.disabled = true; try{ await f(k); }catch(err){ alert(refuse(err)); } k.disabled = false; }; return k; };
+      e.append(t, bt(v.actif ? "Couper l'accès" : "Rouvrir l'accès", v.actif ? 'r' : 's', async () => { await updateDoc(d.ref, { actif: !v.actif }); await clients(); }),
+        bt('Nouveau mot de passe', 's', async k => { await sendPasswordResetEmail(auth, d.id); k.textContent = 'Mail envoyé'; }));
+      l.append(e);
+    }
+  }catch(e){ l.textContent = refuse(e); }
+}
+</script>
+</body>
+</html>
