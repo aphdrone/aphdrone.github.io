@@ -33,7 +33,7 @@ progress{width:100%;height:14px;accent-color:var(--bleu)}pre{white-space:pre-wra
 <label>Nom et prénom<input id="nom" autocomplete="off"></label><label>Adresse mail<input id="mail" type="email" autocomplete="off" inputmode="email"></label>
 <label>Durée<select id="duree"><option value="0">Sans limite</option><option value="3">3 mois</option><option value="6">6 mois</option><option value="12">12 mois</option></select></label>
 <button id="creer">Ouvrir l'accès</button><p id="a-msg" role="status" style="margin:12px 0 0"></p>
-<div id="fiche" hidden style="margin-top:14px"><p><b>Message à envoyer au client</b></p><pre id="msg"></pre><button class="s" id="cop">Copier le message</button></div></section>
+<div id="fiche" hidden style="margin-top:14px"><p><b>Message à envoyer au client</b></p><pre id="msg"></pre><button id="mail-o">Ouvrir dans Mail</button> <button class="s" id="cop">Copier le message</button></div></section>
 <section class="bloc"><h2>Mes clients Télépilote</h2><div id="ls"></div></section>
 </div></div>
 <script type="module">
@@ -41,6 +41,8 @@ import { auth, db, firebaseConfig, ADMIN_EMAIL, brancherTest } from "/assets/js/
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { collection, getDocs, getDoc, addDoc, setDoc, updateDoc, deleteDoc, doc, query, where, Bytes, Timestamp, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+/* Envoi automatique du message au client (script Google). Vide : le message s'envoie depuis Mail. */
+const ENVOI_URL = '';
 const $ = i => document.getElementById(i), date = t => t ? t.toDate().toLocaleDateString('fr-FR') : '';
 const refuse = e => e.code === 'permission-denied' ? "Firebase a refusé : les règles de sécurité Télépilote ne sont pas encore en place." : 'Erreur : ' + e.message;
 
@@ -101,10 +103,18 @@ $('creer').onclick = async () => {
     const deja = async c => !(await getDocs(query(collection(db, c), where('email', '==', email)))).empty;
     if(!await deja('clients') && !await deja('stagiaires')) await addDoc(collection(db, 'clients'), { name: nom, email, createdAt: Date.now() });
     $('msg').textContent = `Bonjour ${nom},\n\nVotre espace Télépilote est ouvert : le manuel et l'entraînement à l'examen théorique.\n\nPour y accéder : https://aphdrone.fr/pages/connexion.html\nChoisissez « Client », puis :\nAdresse mail : ${email}\n${nouveau ? 'Mot de passe : ' + mdp + '\n\nVous pourrez le changer dans « Mon compte ».' : 'Mot de passe : celui de votre compte APH Drone.'}${fin ? `\n\nVotre accès est ouvert jusqu'au ${date(fin)}.` : ''}\n\nBonne préparation,\nAPH Drone`;
-    $('fiche').hidden = false; $('a-msg').className = ''; $('a-msg').textContent = 'Accès ouvert.'; $('nom').value = $('mail').value = ''; clients();
+    $('msg').dataset.a = email; $('fiche').hidden = false; $('a-msg').className = ''; $('a-msg').textContent = 'Accès ouvert.'; $('nom').value = $('mail').value = ''; clients();
+    if(ENVOI_URL){ $('a-msg').textContent = 'Accès ouvert. Envoi du mail en cours…'; try{ await envoyer(email, $('msg').textContent); $('a-msg').textContent = `Accès ouvert. Le mail est parti à ${email}.`; }catch(e){ $('a-msg').className = 'ko'; $('a-msg').textContent = "Accès ouvert, mais le mail n'est pas parti. Envoyez le message ci-dessous avec « Ouvrir dans Mail »."; } }
   }catch(e){ $('a-msg').textContent = refuse(e); }
   $('creer').disabled = false;
 };
+const OBJET = 'Votre accès à Télépilote, APH Drone';
+async function envoyer(email, message){
+  const jeton = await auth.currentUser.getIdToken(true);
+  const r = await fetch(ENVOI_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ jeton, email, objet: OBJET, message }) });
+  const j = await r.json(); if(!j.success) throw new Error(j.error || 'envoi refusé');
+}
+$('mail-o').onclick = () => { location.href = `mailto:${encodeURIComponent($('msg').dataset.a)}?subject=${encodeURIComponent(OBJET)}&body=${encodeURIComponent($('msg').textContent)}`; };
 $('cop').onclick = async () => { try{ await navigator.clipboard.writeText($('msg').textContent); $('cop').textContent = 'Copié'; }catch{ $('cop').textContent = 'Sélectionnez le texte pour le copier'; } setTimeout(() => $('cop').textContent = 'Copier le message', 2500); };
 async function clients(){
   const l = $('ls');

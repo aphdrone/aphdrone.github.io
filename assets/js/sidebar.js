@@ -13,6 +13,14 @@
       ]
     },
     {
+      key: 'telepilote', label: 'Télépilote', collapsible: false,
+      links: [
+        { label: 'Accès des clients et contenu', href: '/office/telepilote.html' },
+        { label: 'Voir le manuel', href: '/pages/telepilote.html' },
+        { label: "Voir l'entraînement", href: '/pages/telepilote-entrainement.html' }
+      ]
+    },
+    {
       key: 'facturation', label: 'Facturation', collapsible: true,
       links: [
         { label: 'Devis', href: '/gestion/devis.html' },
@@ -38,8 +46,7 @@
     {
       key: 'catalogue', label: 'Catalogue', collapsible: true,
       links: [
-        { label: 'Prestations & tarifs', href: '/gestion/catalogue.html' },
-        { label: 'Télépilote : accès et contenu', href: '/office/telepilote.html' }
+        { label: 'Prestations & tarifs', href: '/gestion/catalogue.html' }
       ]
     },
     {
