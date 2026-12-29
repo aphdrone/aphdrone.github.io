@@ -56,7 +56,7 @@ async function aller(k){
   $('num').value = k; $('prec').disabled = k === 1; $('suiv').disabled = k === total;
   try{
     const i = await charger(k); if(t !== tour) return;
-    can.width = i.naturalWidth; can.height = i.naturalHeight; ctx.drawImage(i, 0, 0); filigrane(can.width, can.height);
+    can.width = i.naturalWidth; can.height = i.naturalHeight; ctx.drawImage(i, 0, 0); if(!qui.admin) filigrane(can.width, can.height);
     const titre = som.filter(s => s.p <= k).pop(); can.setAttribute('aria-label', `Page ${k} du manuel${titre ? ', ' + titre.t : ''}`);
     can.hidden = false; $('info').hidden = true; taille(); $('zone').scrollTo(0, 0); scrollTo(0, 0);
     try{ localStorage.setItem('aph-tp-page', k); }catch{}

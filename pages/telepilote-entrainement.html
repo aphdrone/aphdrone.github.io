@@ -122,7 +122,7 @@ async function boot(u){try{const [f,...q]=await Promise.all(['figures',...T.slic
 /* schémas protégés : chargés au moment où ils s'affichent */
 new MutationObserver(()=>{for(const i of document.querySelectorAll('img[data-sk]')){const k=i.dataset.sk;i.removeAttribute('data-sk');image('s-'+k).then(u=>i.src=u).catch(()=>{i.alt="Le schéma n'a pas pu être chargé."})}}).observe(document.body,{childList:true,subtree:true});
 home();garde(async u=>{const m=document.createElement('div');m.className='fil';const t=(u.nom+'  ·  '+u.email).replace(/[<>&"']/g,'');
- m.style.backgroundImage=`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="520" height="260"><text x="260" y="130" text-anchor="middle" transform="rotate(-24 260 130)" font-family="Inter,sans-serif" font-size="17" font-weight="600" fill="#1F5FAF" fill-opacity=".13">${t}</text></svg>`)}")`;document.body.append(m);
+ m.style.backgroundImage=`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="520" height="260"><text x="260" y="130" text-anchor="middle" transform="rotate(-24 260 130)" font-family="Inter,sans-serif" font-size="17" font-weight="600" fill="#1F5FAF" fill-opacity=".13">${t}</text></svg>`)}")`;if(!u.admin)document.body.append(m);
  for(const i of['home','run','res'])freins($(i));await boot(u)});
 }
 </script></body></html>
