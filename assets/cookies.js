@@ -1,11 +1,40 @@
 /* ═══════════════════════════════════════════════════
    APH Drone — Gestion du consentement cookies (RGPD)
-   Catégories : essentiels (toujours actifs) / tiers (Google Maps)
+   Catégories : essentiels (toujours actifs) / tiers (Google Maps) / mesure (Google Analytics)
+   Google Analytics ne démarre qu'après accord, jamais dans l'administration
    Durée de validité du consentement : 6 mois
    ═══════════════════════════════════════════════════ */
 (function(){
   var STORAGE_KEY = 'aphdrone_cookie_consent';
   var VALIDITY_DAYS = 180;
+  var GA_ID = 'G-VFJHXQNGWQ';
+  var gaLoaded = false;
+
+  function startMeasure(){
+    window['ga-disable-' + GA_ID] = false;
+    if(gaLoaded || /^\/(office|gestion)(\/|$)/.test(location.pathname)) return;
+    gaLoaded = true;
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = function(){ window.dataLayer.push(arguments); };
+    window.gtag('js', new Date());
+    window.gtag('config', GA_ID, { cookie_expires: 390 * 24 * 60 * 60, cookie_update: false });
+    var s = document.createElement('script');
+    s.async = true;
+    s.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_ID;
+    document.head.appendChild(s);
+  }
+
+  function stopMeasure(){
+    window['ga-disable-' + GA_ID] = true;
+    var host = location.hostname.replace(/^www\./, '');
+    document.cookie.split(';').forEach(function(c){
+      var name = c.split('=')[0].trim();
+      if(!/^_ga/.test(name)) return;
+      ['', ';domain=' + location.hostname, ';domain=.' + host].forEach(function(d){
+        document.cookie = name + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/' + d;
+      });
+    });
+  }
 
   function getConsent(){
     try{
@@ -14,13 +43,15 @@
       var data = JSON.parse(raw);
       var age = Date.now() - data.date;
       if(age > VALIDITY_DAYS * 24 * 60 * 60 * 1000) return null;
+      if(typeof data.mesure !== 'boolean') return null; // choix fait avant l'ajout de la mesure des visites : on redemande
       return data;
     }catch(e){ return null; }
   }
 
-  function saveConsent(tiers){
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ tiers: !!tiers, date: Date.now() }));
+  function saveConsent(tiers, mesure){
+    try{ localStorage.setItem(STORAGE_KEY, JSON.stringify({ tiers: !!tiers, mesure: !!mesure, date: Date.now() })); }catch(e){}
     applyConsent(tiers);
+    if(mesure) startMeasure(); else stopMeasure();
   }
 
   function applyConsent(tiers){
@@ -79,7 +110,7 @@
     banner.className = 'cookie-banner';
     banner.id = 'cookie-banner';
     banner.innerHTML =
-      '<p>Ce site utilise des cookies essentiels à son fonctionnement, et des contenus tiers (Google Maps) nécessitant votre accord. ' +
+      '<p>Ce site utilise des cookies essentiels à son fonctionnement, et, avec votre accord, la mesure des visites (Google Analytics) et des contenus tiers (Google Maps). ' +
       '<a href="/pages/confidentialite.html">En savoir plus</a></p>' +
       '<div class="actions">' +
         '<button class="cookie-btn customize" id="cookie-customize">Personnaliser</button>' +
@@ -89,11 +120,11 @@
     document.body.appendChild(banner);
 
     document.getElementById('cookie-accept').addEventListener('click', function(){
-      saveConsent(true);
+      saveConsent(true, true);
       banner.remove();
     });
     document.getElementById('cookie-refuse').addEventListener('click', function(){
-      saveConsent(false);
+      saveConsent(false, false);
       banner.remove();
     });
     document.getElementById('cookie-customize').addEventListener('click', function(){
@@ -117,6 +148,10 @@
           '<div><h4>Contenus tiers (Google Maps)</h4><p>Affichage de la carte interactive sur la page Contact.</p></div>' +
           '<label class="cookie-toggle"><input type="checkbox" id="cookie-toggle-tiers"><span class="slider"></span></label>' +
         '</div>' +
+        '<div class="cookie-cat">' +
+          '<div><h4>Mesure des visites (Google Analytics)</h4><p>Nombre de visites et pages consultées, pour améliorer le site.</p></div>' +
+          '<label class="cookie-toggle"><input type="checkbox" id="cookie-toggle-mesure"><span class="slider"></span></label>' +
+        '</div>' +
         '<div class="cookie-modal-actions">' +
           '<button id="cookie-modal-save">Enregistrer</button>' +
           '<button class="primary" id="cookie-modal-accept-all">Tout accepter</button>' +
@@ -126,13 +161,13 @@
 
     document.getElementById('cookie-modal-save').addEventListener('click', function(){
       var tiers = document.getElementById('cookie-toggle-tiers').checked;
-      saveConsent(tiers);
+      saveConsent(tiers, document.getElementById('cookie-toggle-mesure').checked);
       closeModal();
       var b = document.getElementById('cookie-banner');
       if(b) b.remove();
     });
     document.getElementById('cookie-modal-accept-all').addEventListener('click', function(){
-      saveConsent(true);
+      saveConsent(true, true);
       closeModal();
       var b = document.getElementById('cookie-banner');
       if(b) b.remove();
@@ -147,6 +182,7 @@
     var overlay = document.getElementById('cookie-modal-overlay');
     if(!overlay){ buildModal(); overlay = document.getElementById('cookie-modal-overlay'); }
     document.getElementById('cookie-toggle-tiers').checked = existing ? existing.tiers : false;
+    document.getElementById('cookie-toggle-mesure').checked = existing ? existing.mesure : false;
     overlay.classList.add('open');
   }
   function closeModal(){
@@ -168,7 +204,8 @@
       wrapper.appendChild(msg);
       el.style.display = 'none';
       msg.querySelector('button').addEventListener('click', function(){
-        saveConsent(true);
+        var c = getConsent();
+        saveConsent(true, c ? c.mesure : false);
         location.reload();
       });
     });
@@ -180,10 +217,12 @@
     injectStyles();
     var consent = getConsent();
     if(consent === null){
+      stopMeasure();
       buildBanner();
       blockThirdPartyEmbeds();
     } else {
       applyConsent(consent.tiers);
+      if(consent.mesure) startMeasure();
       if(!consent.tiers) blockThirdPartyEmbeds();
     }
   }
